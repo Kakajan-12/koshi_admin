@@ -2,7 +2,7 @@
 
 import React, { Suspense, useCallback, useEffect, useState } from "react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from "@heroicons/react/20/solid";
+import { ArrowsUpDownIcon, MagnifyingGlassIcon, PencilSquareIcon, PlusIcon, TrashIcon } from "@heroicons/react/20/solid";
 import AdminShell, { PageHeader } from "@/Components/AdminShell";
 import Button from "@/Components/ui/Button";
 import { Card } from "@/Components/ui/Card";
@@ -45,6 +45,15 @@ const FILTERS = [
     { value: "pre_order", label: "Pre-order", countKey: "pre_order" },
 ] as const;
 
+// Сортировка списка; по умолчанию — по алфавиту (в адресе не пишется)
+const SORTS = [
+    { value: "", label: "Name (A–Z)" },
+    { value: "featured", label: "Recommended order" },
+    { value: "price-low", label: "Price: low to high" },
+    { value: "price-high", label: "Price: high to low" },
+    { value: "newest", label: "Newest first" },
+] as const;
+
 const priceRange = (p: Product) => {
     if (p.min_price === null || p.max_price === null) return "—";
     return p.min_price === p.max_price ? formatMoney(p.min_price) : `${formatMoney(p.min_price)} – ${formatMoney(p.max_price)}`;
@@ -60,6 +69,7 @@ function ProductsList() {
     const status = params.get("status") ?? "";
     const category = params.get("category") ?? "";
     const q = params.get("q") ?? "";
+    const sort = SORTS.some((o) => o.value === params.get("sort")) ? params.get("sort")! : "";
 
     const [search, setSearch] = useState(q);
     const [categories, setCategories] = useState<Category[]>([]);
@@ -72,7 +82,7 @@ function ProductsList() {
     const [deleteError, setDeleteError] = useState<string | null>(null);
 
     const setQuery = useCallback(
-        (next: { page?: number; status?: string; category?: string; q?: string }) => {
+        (next: { page?: number; status?: string; category?: string; q?: string; sort?: string }) => {
             const sp = new URLSearchParams(params.toString());
             for (const [key, value] of Object.entries(next)) {
                 if (value === undefined) continue;
@@ -103,6 +113,7 @@ function ProductsList() {
         if (status) sp.set("status", status);
         if (category) sp.set("category", category);
         if (q) sp.set("q", q);
+        if (sort) sp.set("sort", sort);
         try {
             const res = await api<ProductsPage>(`/api/admin/products?${sp}`);
             setData(res);
@@ -113,7 +124,7 @@ function ProductsList() {
         } finally {
             setLoading(false);
         }
-    }, [page, status, category, q, setQuery]);
+    }, [page, status, category, q, sort, setQuery]);
 
     useEffect(() => {
         load();
@@ -144,9 +155,14 @@ function ProductsList() {
                 title="Products"
                 description={counts ? `${counts.all} ${filtered ? "matching products" : "products in the menu"}` : undefined}
                 actions={
-                    <Button href="/admin/products/add-product" icon={<PlusIcon className="size-4" />}>
-                        Add product
-                    </Button>
+                    <>
+                        <Button variant="secondary" href="/admin/products/arrange" icon={<ArrowsUpDownIcon className="size-4" />}>
+                            Recommended order
+                        </Button>
+                        <Button href="/admin/products/add-product" icon={<PlusIcon className="size-4" />}>
+                            Add product
+                        </Button>
+                    </>
                 }
             />
 
@@ -176,6 +192,16 @@ function ProductsList() {
                         ))}
                     </div>
                     <div className="flex flex-col gap-3 sm:flex-row">
+                        <Select
+                            value={sort}
+                            onChange={(e) => setQuery({ sort: e.target.value, page: 1 })}
+                            className="sm:w-48"
+                            aria-label="Sort products"
+                        >
+                            {SORTS.map((o) => (
+                                <option key={o.value} value={o.value}>{o.label}</option>
+                            ))}
+                        </Select>
                         <Select
                             value={category}
                             onChange={(e) => setQuery({ category: e.target.value, page: 1 })}
